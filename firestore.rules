@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Seuls ces comptes peuvent lire et écrire. Mets les adresses en minuscules.
+    function member() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() in ['martin.huau0@gmail.com', 'oukinell@gmail.com'];
+    }
+    function own(uid) { return member() && request.auth.uid == uid; }
+
+    // Profils : lisibles par les membres, modifiables par leur propriétaire.
+    match /u/{uid} {
+      allow read: if member();
+      allow write: if own(uid);
+      // Séances, activités, commentaires, pesées partagées.
+      match /{col}/{id} {
+        allow read: if member();
+        allow write: if own(uid);
+      }
+    }
+    // Pesées privées : visibles par leur propriétaire seulement.
+    match /data/users/{uid}/{id} {
+      allow read, write: if own(uid);
+    }
+  }
+}
