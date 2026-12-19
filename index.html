@@ -171,6 +171,7 @@ input.inl{display:inline-block;width:3.6em;min-height:36px;text-align:center;mar
 @media(max-width:600px){.mults{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .rft td.ep{color:var(--mut)}.rfl{margin:8px 0;padding-left:18px}.rfl li{margin:3px 0}
 #authgate{position:fixed;inset:0;z-index:100;background:var(--bg);overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:10vh 18px 24px}.agbox{width:100%;max-width:420px}.agbox form{display:grid;gap:12px}.agbox label{display:grid;gap:4px}.agbox input{min-height:46px;font-size:16px}.agerr{color:var(--down);min-height:1.2em;margin:0}.linkb{background:none;border:0;text-decoration:underline;color:var(--mut)}
+.mbars .mg{border-bottom:1px solid var(--line)}.mbars .bar{grid-template-columns:8.6em minmax(0,1fr) auto;min-height:0;padding:6px 0;font-size:14px}.mbars .bar>span{overflow-wrap:anywhere}.mbars .bar>b{text-align:right;line-height:1.2}.mbars .bar>b .mut{display:block;font-size:12px;font-weight:400}.mbars{gap:0}.mbars .mg>summary{list-style:none;cursor:pointer}.mbars .mg>summary::-webkit-details-marker{display:none}.mbars .bar>span small{display:block;font-size:12px;color:var(--mut)}.mbars .bar>b{white-space:nowrap}.mgl{list-style:none;margin:0 0 8px;padding:0 0 0 14px;font-size:13px}.mgl li{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
 .bnav{display:flex;gap:6px;margin:0 0 6px;padding-bottom:4px}.bnav .mini{flex:none;border-radius:999px}
 .bh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}.bh h1.title{margin:0}
 .hl{display:flex;align-items:center;gap:8px}
@@ -395,8 +396,9 @@ function analyse(pid){
    if(v.length)pts.push({t:dayN(s.date),v:Math.exp(mean(v))})}
   const m=ks.map(k=>A[k]).filter(a=>a.slope!=null),slope=mean(m.map(a=>a.slope)),sep=m.length?Math.sqrt(m.reduce((x,a)=>x+a.sep**2,0))/m.length:null;
   B[b]={pts,slope,sep,ci:sep!=null?2*sep:null,n:m.length,st:status(slope-2*sep,slope+2*sep,false,m.length>0)}}
- const G={};for(const e of EX){const s=A[e.k].slope,g=prim(e);if(s!=null)(G[g]=G[g]||[]).push(s)}
- const groups=Object.entries(G).map(([g,a])=>({g,s:mean(a)})).sort((a,b)=>b.s-a.s);
+ const G={};for(const e of EX){const a=A[e.k];if(a.slope==null||a.sep==null||!isFinite(a.sep))continue;const v=Math.max(a.sep,0.05)**2;
+  for(const m of musc(e)){if(!m.g||!(m.c>0))continue;const w=m.c/v,x=G[m.g]||(G[m.g]={sw:0,sws:0,sw2v:0,ex:[]});x.sw+=w;x.sws+=w*a.slope;x.sw2v+=w*w*v;x.ex.push({n:e.n,c:m.c,s:a.slope,w})}}
+ const groups=Object.entries(G).map(([g,x])=>{const s=x.sws/x.sw,sg=Math.sqrt(x.sw2v)/x.sw;x.ex.forEach(z=>z.p=z.w/x.sw*100);x.ex.sort((a,b)=>b.p-a.p);return {g,s,sg,ci:2*sg,n:x.ex.length,ex:x.ex,st:status(s-2*sg,s+2*sg,false,true)}}).sort((a,b)=>b.s-a.s);
  return {A,B,groups,ss,EX};
 }
 const getA=pid=>AC[pid]||(AC[pid]=analyse(pid));
@@ -849,7 +851,8 @@ function renderDash(){
  <div class="two">
   <section class="card"><h2>Upper vs Lower</h2><div class="fig" id="f-blk"><svg role="img" aria-label="Indice Upper et Lower"></svg></div><div class="legend" id="lg-blk"></div>
    <p class="foot">Points : moyenne géométrique des indices base 100 de chaque séance. Lignes : moyenne mobile sur 3 séances. Exercices sautés : la séance compte avec ceux réalisés.</p></section>
-  <section class="card"><h2>Par groupe musculaire</h2>${groups.length?`<div class="bars">${groups.map(g=>{const mx=Math.max(0.5,...groups.map(x=>Math.abs(x.s)));return `<div class="bar"><span>${esc(g.g)}</span><div class="track"><i class="${g.s<0?'n':'p'}" style="width:${(Math.abs(g.s)/mx*50).toFixed(1)}%"></i></div><b class="${cls(g.s)}">${pct(g.s)}</b></div>`}).join('')}</div><p class="foot">Pente moyenne des exercices du groupe, en % par semaine : à lire comme une tendance.</p>`:'<p class="mut">Pas encore de pente calculable.</p>'}</section>
+  <section class="card"><h2>Par muscle</h2>${groups.length?`<div class="bars mbars">${groups.map(g=>{const mx=Math.max(0.5,...groups.map(x=>Math.abs(x.s)));return `<details class="mg"><summary class="bar"><span><i class="dot st-${g.st}"></i>${esc(g.g)}<small>${g.n} exercice${g.n>1?'s':''}</small></span><div class="track"><i class="${g.s<0?'n':'p'}" style="width:${(Math.min(1,Math.abs(g.s)/mx)*50).toFixed(1)}%"></i></div><b class="${g.st==='up'?'pos':g.st==='down'?'neg':''}">${pct(g.s)} <span class="mut">${pm(g.ci)}</span></b></summary><ul class="mgl">${g.ex.map(z=>`<li><span>${esc(z.n)} <span class="mut">× ${fmt(z.c,2)}</span></span><span>${pct(z.s)} · poids ${fmt(z.p,0)} %</span></li>`).join('')}</ul></details>`}).join('')}</div>
+   <p class="foot">Pente du muscle = moyenne des pentes des exercices qui le sollicitent, pondérée par le coefficient de recrutement × la précision de chaque pente (1 / erreur-type²). ± = intervalle de confiance à 95 %. Même code couleur que les exercices. Touche un muscle pour voir les exercices et leur poids.</p>`:'<p class="mut">Pas encore de pente calculable.</p>'}</section>
  </div>
  <section class="card"><div class="ch"><h2>Détail d’un exercice</h2><select id="dsel" aria-label="Exercice">${EX.map(e=>`<option value="${esc(e.k)}"${e.k===det?' selected':''}>${esc(e.n)}</option>`).join('')}</select></div>
   <div class="fig" id="f-det"><svg role="img" aria-label="Détail de l’exercice"></svg></div><div class="legend" id="lg-det"></div><p class="foot" id="dinfo"></p></section>`;
